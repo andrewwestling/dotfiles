@@ -83,6 +83,8 @@ cask "claude"
 cask "claude-code"
 # OpenAI's coding agent that runs in your terminal
 cask "codex"
+# Terminal interface for Google Antigravity coding agents
+cask "antigravity-cli"
 # Write, edit, and chat about your code with AI
 cask "cursor"
 # Voice and text chat software

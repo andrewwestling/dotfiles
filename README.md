@@ -26,6 +26,7 @@ Do the following, in this order:
 1. [Install Mac App Store apps](#mac-app-store)
 1. [Set up SSH](#ssh)
 1. [Apply macOS system settings](#macos-system-settings)
+1. [Set up Antigravity CLI](#antigravity-cli)
 
 ## Clone this repo and run install.sh
 
@@ -52,7 +53,7 @@ Always run it from the main checkout. It refuses to run from a git worktree (Orc
 This installs Homebrew (if needed) and Rosetta 2 (on Apple Silicon), then:
 
 - Symlinks `.zshenv`/`.zshrc`/`.gitconfig`/`.gitignore_global` into `~`
-- Symlinks coding agent configs from [`agents/`](agents/): Claude Code (`~/.claude/settings.json`, `~/.claude/mcp.json`, `~/.claude/CLAUDE.md`), Codex `AGENTS.md`
+- Symlinks coding agent configs from [`agents/`](agents/): Claude Code (`~/.claude/settings.json`, `~/.claude/mcp.json`, `~/.claude/CLAUDE.md`), Codex (`~/.codex/AGENTS.md`), and Antigravity CLI (`~/.gemini/GEMINI.md` linked to `agents/codex/AGENTS.md`, plus `~/.gemini/config/mcp_config.json`)
 - Keeps private and machine-generated parts of `~/.claude/settings.json` out of git: `autoMode.environment` (private org details; Claude only reads `autoMode` from this file) and Orca's hooks + status line (Orca rewrites them on every launch). A clean/smudge filter ([`agents/claude/settings-filter.sh`](agents/claude/settings-filter.sh)) strips them on commit and restores them on checkout from `~/.claude/settings.private.json`, which lives only on the machine. Copy that file to a new machine yourself
 - Copies a **baseline** `~/.codex/config.toml` only if none exists — Codex rewrites that file constantly (project trust, generated MCP servers, app paths), so it's not symlinked and the repo copy is a hand-curated starting point, not a mirror
 - Symlinks editor configs from [`editors/`](editors/): Cursor + VS Code `settings.json`/`keybindings.json`, and Cursor's `~/.cursor/mcp.json`
@@ -63,7 +64,7 @@ This installs Homebrew (if needed) and Rosetta 2 (on Apple Silicon), then:
 - Installs `vercel` globally via npm; installs the **Railway CLI** via its standalone script (`curl -fsSL https://railway.com/install.sh | sh`). The Stripe CLI comes from the `stripe/stripe-cli/stripe` brew formula
 - Installs Cursor extensions (`anysphere.remote-containers`, `anysphere.remote-ssh`) — `brew bundle` only covers VS Code extensions
 - Copies a **baseline** `~/.agents/.skill-lock.json` from [`agents/skill-lock.json`](agents/skill-lock.json) only if none exists, then restores agent skills via the [`skills` CLI](https://github.com/vercel-labs/skills) (`npx skills update -g -y`). The CLI rewrites the local lock, so the repo copy is a fresh-machine starting point, not a mirror. To refresh it, copy the local lock over it and commit
-- Adds a Factory skills `SessionStart` check to Claude Code and merges the same hook into Codex without replacing existing hooks. Codex needs one-time `/hooks` trust for `check-skills.ts`
+- Adds a Factory skills `SessionStart` check to Claude Code and merges it into Codex (`~/.codex/hooks.json`) and Antigravity CLI (`~/.gemini/config/hooks.json`) without replacing existing hooks. Codex needs one-time `/hooks` trust for `check-skills.ts`
 - Installs [Ponytail](https://github.com/DietrichGebert/ponytail) as a plugin in Claude Code, Codex, Copilot CLI, and OpenCode, and as hooks in Cursor (checkout at `~/.local/share/ponytail`). It's a plugin rather than a lock-file skill because its hooks keep it on every session. Codex needs a one-time `/hooks` trust per machine
 
 ### Re-running to update an existing machine
@@ -90,26 +91,27 @@ Mac App Store apps (`mas` entries in the Brewfile) won't install yet, that needs
 
 Sessions launched by Orca load the same files as the same agent launched by hand. The table below is the local machine; a Cursor Cloud agent runs on Cursor's machines, so it doesn't read any of these files.
 
-| Source | Claude Code | Codex | Cursor |
-| --- | --- | --- | --- |
-| **Lock-installed skills** | `~/.claude/skills`, symlinks into `~/.agents/skills` | `~/.agents/skills` | `~/.agents/skills` |
-| **Orca-written skills** | Same symlinks | `~/.agents/skills` | `~/.agents/skills` |
-| **Plugins** | Ponytail (`install.sh`), plus `mattpocock-skills`, `linear` and `neon-postgres` installed by hand | Ponytail (`install.sh`), `mattpocock-skills`, and the OpenAI plugins in `~/.codex/config.toml` | Cursor marketplace plugins in `~/.cursor/plugins` (Ponytail is hooks here, not a plugin) |
-| **Built-in skills** | None on disk | `~/.codex/skills/.system` | `~/.cursor/skills-cursor` |
-| **Global instructions** | `~/.claude/CLAUDE.md`, symlinked from [`agents/claude/CLAUDE.md`](agents/claude/CLAUDE.md) | `~/.codex/AGENTS.md`, symlinked from [`agents/codex/AGENTS.md`](agents/codex/AGENTS.md) | User Rules in Cursor's settings, not tracked here |
-| **Repo instructions** | `CLAUDE.md` | `AGENTS.md` | `AGENTS.md`, `.cursor/rules` |
-| **Repo hooks** | `.claude/settings.json` | `.codex/hooks.json`, once the project is trusted | `.cursor/hooks.json` |
-| **Global hooks** | `~/.claude/settings.json`: tracked Factory skills check and Orca's hooks (filtered out of git); Ponytail's come from its plugin | `~/.codex/hooks.json`: Factory skills check plus Orca's, not tracked here; Ponytail's come from its plugin. New hooks need `/hooks` trust | `~/.cursor/hooks.json`: Ponytail's and Orca's, not tracked here |
+| Source | Claude Code | Codex | Cursor | Antigravity |
+| --- | --- | --- | --- | --- |
+| **Lock-installed skills** | `~/.claude/skills`, symlinks into `~/.agents/skills` | `~/.agents/skills` | `~/.agents/skills` | `~/.agents/skills` |
+| **Orca-written skills** | Same symlinks | `~/.agents/skills` | `~/.agents/skills` | `~/.agents/skills` |
+| **Plugins** | Ponytail (`install.sh`), plus `mattpocock-skills`, `linear` and `neon-postgres` installed by hand | Ponytail (`install.sh`), `mattpocock-skills`, and the OpenAI plugins in `~/.codex/config.toml` | Cursor marketplace plugins in `~/.cursor/plugins` (Ponytail is hooks here, not a plugin) | `~/.gemini/config/plugins` (Ponytail isn't installed here) |
+| **Built-in skills** | None on disk | `~/.codex/skills/.system` | `~/.cursor/skills-cursor` | `~/.gemini/antigravity-cli/builtin/skills` |
+| **Global instructions** | `~/.claude/CLAUDE.md`, symlinked from [`agents/claude/CLAUDE.md`](agents/claude/CLAUDE.md) | `~/.codex/AGENTS.md`, symlinked from [`agents/codex/AGENTS.md`](agents/codex/AGENTS.md) | User Rules in Cursor's settings, not tracked here | `~/.gemini/GEMINI.md`, symlinked from [`agents/codex/AGENTS.md`](agents/codex/AGENTS.md) |
+| **Repo instructions** | `CLAUDE.md` | `AGENTS.md` | `AGENTS.md`, `.cursor/rules` | `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md` |
+| **Repo hooks** | `.claude/settings.json` | `.codex/hooks.json`, once the project is trusted | `.cursor/hooks.json` | `.agents/hooks.json` |
+| **Global hooks** | `~/.claude/settings.json`: tracked Factory skills check and Orca's hooks (filtered out of git); Ponytail's come from its plugin | `~/.codex/hooks.json`: Factory skills check plus Orca's, not tracked here; Ponytail's come from its plugin. New hooks need `/hooks` trust | `~/.cursor/hooks.json`: Ponytail's and Orca's, not tracked here | `~/.gemini/config/hooks.json`: Factory skills check (`factory-skills`) plus Orca's (`orca-status`), not tracked here |
 
 - **Lock-installed skills:** everything in [`agents/skill-lock.json`](agents/skill-lock.json), including the `do-*` skills from `mcwestling/factory` and `wayfinder` from `mattpocock/skills`. `wayfinder`, `to-tickets`, `triage`, `implement` and `grill-me` set `disable-model-invocation: true`, so they only run when typed.
 - **Shared Matt Pocock skills:** keep the `mattpocock/skills` entries in the lock and their shared copies in `~/.agents/skills`, so Cursor and the other CLI agents retain access. Skills CLI 1.7.6 routes Cursor's global installs to that shared directory even with `-a cursor --copy`; agent targeting does not isolate these skills from Codex.
 - **Plugin overlap:** existing `mattpocock-skills` plugins also expose prefixed names such as `mattpocock-skills:tdd` alongside `tdd`. This overlap is accepted: the goal is access to the skills, and Factory resolves either the prefixed or bare upstream names. Keep the existing installations; no discovery exclusions or separate storage are needed. New machines get Matt's skills through the shared lock, so an additional plugin install is optional.
 - **Orca-written skills:** Orca writes `orca-linear`, `orca-cli`, `orchestration` and `computer-use` into `~/.agents/skills`. They aren't in the lock, so `skills update` doesn't manage them, and every local session sees them, not only Orca-launched ones.
 - **Orca-launched sessions:** these also get `ORCA_*` environment variables and report status through the global hooks above, which call scripts in `~/.orca/agent-hooks`. Orca re-adds its hooks to `~/.claude/settings.json` on launch.
+- **Antigravity MCP & models:** `~/.gemini/config/mcp_config.json` is symlinked from [`agents/antigravity/mcp_config.json`](agents/antigravity/mcp_config.json) (Linear Streamable HTTP server). Antigravity model IDs carry the effort level directly (`gemini-4-neon-low|medium|high|xhigh`).
 
-The Factory hook runs `node ~/.agents/skills/do-repo-setup/check-skills.ts` through zsh, so `.zshenv` loads nvm even in a non-interactive session; it also adds Homebrew’s paths for `gh` and `jq`. It converts a stale-skills warning to `systemMessage` JSON, which [Claude Code](https://code.claude.com/docs/en/hooks#json-output) and [Codex](https://learn.chatgpt.com/docs/hooks#common-output-fields) display to the user. Current skills or a missing checker, Node, or GitHub access produce no warning; the checker bounds its GitHub call to three seconds and the hook has a five-second timeout. `jq` (already in the Brewfile) formats the JSON.
+The Factory hook runs `node ~/.agents/skills/do-repo-setup/check-skills.ts` through zsh, so `.zshenv` loads nvm even in a non-interactive session; it also adds Homebrew’s paths for `gh` and `jq`. It converts a stale-skills warning to `systemMessage` JSON for [Claude Code](https://code.claude.com/docs/en/hooks#json-output) and [Codex](https://learn.chatgpt.com/docs/hooks#common-output-fields), and to `injectSteps` (`metadata.user_markdown`) JSON for [Antigravity](https://antigravity.google/docs/hooks). Current skills or a missing checker, Node, or GitHub access produce no warning (empty stdout for Claude/Codex, `{}` for Antigravity); the checker bounds its GitHub call to three seconds and the hook has a five-second timeout. `jq` (already in the Brewfile) formats the JSON.
 
-Claude's hook becomes live when the main checkout backing `~/.claude/settings.json` pulls the change. Run `./install.sh` from that checkout to merge Codex's entry, then use `/hooks` in Codex to trust it. Neither agent updates skills automatically.
+Claude's hook becomes live when the main checkout backing `~/.claude/settings.json` pulls the change. Run `./install.sh` from that checkout to merge Codex's and Antigravity's entries, then use `/hooks` in Codex to trust it. None of the agents updates skills automatically.
 
 ### Secrets
 
@@ -193,3 +195,12 @@ and applied with `defaults import`.
 
 There's deliberately no settings script — a previous `macos.sh` was removed
 because scripted `defaults write` values didn't reliably apply.
+
+## Antigravity CLI
+
+`install.sh` installs the `antigravity-cli` cask (`agy`), links global instructions and the Linear MCP config, and merges the Factory skills hook. Finish setup by hand before the first delegated run:
+
+1. Run `agy` interactively once and sign in with your Google account (Google AI Pro plan); authenticate the `linear` MCP server when prompted (or via `/mcp`).
+1. Turn Antigravity on in **Orca Settings > Agents** (Orca doesn't list it otherwise).
+1. Save the Google account in **Orca Settings > AI Provider Accounts**.
+1. Set Antigravity's permission mode in Orca to allow unattended runs before starting the first delegated run.

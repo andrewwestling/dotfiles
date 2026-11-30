@@ -41,6 +41,40 @@ test('install merges one factory hook, preserving existing Codex entries', () =>
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
+test('install merges factory SessionStart hook into Antigravity hooks without removing Orca hooks', () => {
+  const home = mkdtempSync(join(tmpdir(), 'factory-agy-hooks-'));
+  try {
+    mkdirSync(join(home, '.gemini/config'), { recursive: true });
+    const file = join(home, '.gemini/config/hooks.json');
+    const orcaStatus = {
+      PreInvocation: [{ type: 'command', command: 'orca-pre', timeout: 10 }],
+      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'orca-tool', timeout: 10 }] }],
+    };
+    const existing = { 'orca-status': orcaStatus, 'custom-hook': { Stop: [{ type: 'command', command: 'echo done' }] } };
+    writeFileSync(file, JSON.stringify(existing));
+    const step = installer.match(/^# Factory skills hook\n([\s\S]*?)^# End factory skills hook/m)?.[1];
+    assert.ok(step, 'installer has a testable factory hook step');
+    const run = () => {
+      const result = spawnSync('zsh', ['-c', 'CHANGED=(); WARNINGS=(); ' + step], {
+        env: { ...process.env, HOME: home, DOTFILES_DIR: root }, encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, result.stderr);
+    };
+    run();
+    const first = readFileSync(file, 'utf8');
+    run();
+    assert.equal(readFileSync(file, 'utf8'), first);
+    const result = JSON.parse(first);
+    assert.deepEqual(result['orca-status'], orcaStatus);
+    assert.deepEqual(result['custom-hook'], existing['custom-hook']);
+    assert.equal(result['factory-skills']?.SessionStart?.length, 1);
+    const hook = result['factory-skills'].SessionStart[0];
+    assert.equal(hook.type, 'command');
+    assert.equal(hook.timeout, 5);
+    assert.match(hook.command, /\/do-repo-setup\/check-skills\.ts/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
 test('hook displays stale skills as JSON and stays silent for current or unavailable skills', () => {
   const home = mkdtempSync(join(tmpdir(), 'factory-output-'));
   try {
@@ -72,6 +106,53 @@ test('hook displays stale skills as JSON and stays silent for current or unavail
     assert.equal(run('/usr/bin:/bin'), '');
     rmSync(checker);
     assert.equal(run(), '');
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('Antigravity hook emits injectSteps JSON for stale skills and {} when current or unavailable', () => {
+  const home = mkdtempSync(join(tmpdir(), 'factory-agy-output-'));
+  try {
+    const step = installer.match(/^# Factory skills hook\n([\s\S]*?)^# End factory skills hook/m)?.[1];
+    assert.ok(step, 'installer has a testable factory hook step');
+    const installResult = spawnSync('zsh', ['-c', 'CHANGED=(); WARNINGS=(); ' + step], {
+      env: { ...process.env, HOME: home, DOTFILES_DIR: root }, encoding: 'utf8',
+    });
+    assert.equal(installResult.status, 0, installResult.stderr);
+    const hooks = JSON.parse(readFileSync(join(home, '.gemini/config/hooks.json'), 'utf8'));
+    const command = hooks['factory-skills'].SessionStart[0].command;
+
+    const skill = join(home, '.agents/skills/do-repo-setup');
+    mkdirSync(skill, { recursive: true });
+    const checker = join(skill, 'check-skills.ts');
+    writeFileSync(checker, 'console.log("Out of date: do-refine. Run: npx skills update -g -y do-refine")');
+    const run = (path = process.env.PATH) => {
+      const result = spawnSync('/bin/sh', ['-c', command], {
+        env: { ...process.env, HOME: home, ZDOTDIR: home, PATH: path }, encoding: 'utf8', timeout: 6000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stderr, '');
+      return JSON.parse(result.stdout);
+    };
+
+    const expected = {
+      injectSteps: [{
+        systemMessage: {
+          systemMessage: '',
+          metadata: { user_markdown: 'Out of date: do-refine. Run: npx skills update -g -y do-refine' },
+        },
+      }],
+    };
+    writeFileSync(join(home, '.zshenv'), `export PATH="${dirname(process.execPath)}:$PATH"\n`);
+    assert.deepEqual(run('/usr/bin:/bin'), expected);
+    assert.deepEqual(run(), expected);
+    writeFileSync(checker, '');
+    assert.deepEqual(run(), {});
+    writeFileSync(checker, 'throw new Error("unavailable")');
+    assert.deepEqual(run(), {});
+    rmSync(join(home, '.zshenv'));
+    assert.deepEqual(run('/usr/bin:/bin'), {});
+    rmSync(checker);
+    assert.deepEqual(run(), {});
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
