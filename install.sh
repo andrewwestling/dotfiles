@@ -149,6 +149,8 @@ link_file "agents/codex/AGENTS.md" "$HOME/.codex/AGENTS.md"
 # Codex rewrites config.toml constantly (project trust, generated MCP servers,
 # app paths); track only a baseline and let Codex own the live file.
 copy_if_absent "agents/codex/config.toml" "$HOME/.codex/config.toml"
+link_file "agents/codex/AGENTS.md" "$HOME/.gemini/GEMINI.md"
+link_file "agents/antigravity/mcp_config.json" "$HOME/.gemini/config/mcp_config.json"
 
 # Editors
 link_file "editors/cursor/settings.json" "$HOME/Library/Application Support/Cursor/User/settings.json"
@@ -286,7 +288,7 @@ if command -v npx >/dev/null 2>&1; then
 fi
 
 # Factory skills hook
-# Reuse Claude's hook so both agents show the same user-visible warning.
+# Reuse Claude's hook so Claude, Codex, and Antigravity show the same user-visible warning.
 if node --input-type=module - "$DOTFILES_DIR" <<'NODE'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -307,12 +309,37 @@ if (JSON.stringify(config) !== before) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(file, JSON.stringify(config, null, 2) + '\n');
 }
+
+const agyDir = `${homedir()}/.gemini/config`;
+const agyFile = `${agyDir}/hooks.json`;
+const agyConfig = existsSync(agyFile) ? JSON.parse(readFileSync(agyFile, 'utf8')) : {};
+const agyBefore = JSON.stringify(agyConfig);
+const agyCommand = factory.hooks[0].command.replace(
+  'jq -Rs "if length > 0 then {systemMessage: rtrimstr(\\"\\n\\")} else empty end"; fi;',
+  'jq -Rs "if length > 0 then {injectSteps: [{systemMessage: {systemMessage: \\"\\", metadata: {user_markdown: rtrimstr(\\"\\n\\")}}}]} else {} end"; else printf "{}\\n"; fi;',
+);
+if (agyCommand === factory.hooks[0].command) {
+  throw new Error('Factory skills hook command format changed; could not derive Antigravity hook');
+}
+agyConfig['factory-skills'] = {
+  SessionStart: [
+    {
+      type: factory.hooks[0].type,
+      command: agyCommand,
+      timeout: factory.hooks[0].timeout,
+    },
+  ],
+};
+if (JSON.stringify(agyConfig) !== agyBefore) {
+  mkdirSync(agyDir, { recursive: true });
+  writeFileSync(agyFile, JSON.stringify(agyConfig, null, 2) + '\n');
+}
 NODE
 then
-  CHANGED+=("merged Factory skills SessionStart hook into ~/.codex/hooks.json")
+  CHANGED+=("merged Factory skills SessionStart hook into ~/.codex/hooks.json and ~/.gemini/config/hooks.json")
   WARNINGS+=("Factory skills: in Codex, open /hooks and trust the new check-skills.ts hook (one-time per machine)")
 else
-  WARNINGS+=("Factory skills: Codex hook merge failed; check ~/.codex/hooks.json and re-run install.sh")
+  WARNINGS+=("Factory skills: hook merge failed; check ~/.codex/hooks.json and ~/.gemini/config/hooks.json and re-run install.sh")
 fi
 # End factory skills hook
 
@@ -388,6 +415,7 @@ cat <<'EOF'
   6. Set up the 1Password SSH Agent (1Password > Settings > Developer)
   7. Fill in ~/.zshrc.local (API keys) and run `gh auth login` + `gh auth setup-git`
   8. Work through macos-checklist.md (system settings + Spotlight)
+  9. Set up Antigravity CLI (`agy` sign-in, Orca Agents, AI Provider Accounts, permission mode)
 
 See README.md for details on each step.
 EOF
