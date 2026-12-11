@@ -71,8 +71,6 @@ brew "tidbyt/tidbyt/pixlet", trusted: true
 cask "1password"
 # Command-line interface for 1Password
 cask "1password-cli"
-# Menu bar icon organiser
-cask "bartender"
 # Web browser focusing on privacy
 cask "brave-browser"
 # OpenAI's ChatGPT desktop app
@@ -115,8 +113,6 @@ cask "spotify"
 cask "tailscale-app"
 # Open-source code editor
 cask "visual-studio-code"
-# Voice-to-text dictation with AI-powered auto-editing
-cask "wispr-flow"
 # Desktop environment for running fleets of parallel coding agents
 cask "stablyai/orca/orca", trusted: true
 # Menu bar app for USB-C cable diagnostics
