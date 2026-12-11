@@ -17,8 +17,7 @@ fi
 echo "==> Using dotfiles at $DOTFILES_DIR"
 
 # This script is idempotent AND reconciling: re-running it on an already
-# provisioned machine pulls in anything new (Brewfile entries, Cursor
-# extensions) and repairs symlinks that an app has replaced with a real file.
+# provisioned machine pulls in anything new (Brewfile entries) and repairs symlinks that an app has replaced with a real file.
 # It ends with a summary of what it changed, skipped, and backed up.
 
 CHANGED=()    # things this run created or repaired
@@ -153,9 +152,6 @@ link_file "agents/codex/AGENTS.md" "$HOME/.gemini/GEMINI.md"
 link_file "agents/antigravity/mcp_config.json" "$HOME/.gemini/config/mcp_config.json"
 
 # Editors
-link_file "editors/cursor/settings.json" "$HOME/Library/Application Support/Cursor/User/settings.json"
-link_file "editors/cursor/keybindings.json" "$HOME/Library/Application Support/Cursor/User/keybindings.json"
-link_file "editors/cursor/mcp.json" "$HOME/.cursor/mcp.json"
 link_file "editors/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
 link_file "editors/vscode/keybindings.json" "$HOME/Library/Application Support/Code/User/keybindings.json"
 
@@ -168,7 +164,6 @@ if [[ ! -f "$HOME/.zshrc.local" ]]; then
   cat > "$HOME/.zshrc.local" <<'STUB'
 # Machine-local secrets and config — sourced by ~/.zshrc, NOT tracked in git.
 # Expected keys:
-#   export CURSOR_API_KEY="..."
 #   export OBSIDIAN_API_KEY="..."   # used by the obsidian MCP server
 # Plus any machine-specific aliases (e.g. gam).
 STUB
@@ -266,18 +261,6 @@ else
   echo "==> Railway CLI already installed."
 fi
 
-# 11. Cursor extensions (brew bundle handles VS Code extensions, not Cursor's)
-if command -v cursor >/dev/null 2>&1; then
-  echo "==> Installing Cursor extensions..."
-  for ext in anysphere.remote-containers anysphere.remote-ssh; do
-    cursor --install-extension "$ext" >/dev/null 2>&1 \
-      && echo "    $ext" \
-      || WARNINGS+=("Failed to install Cursor extension: $ext")
-  done
-else
-  WARNINGS+=("'cursor' CLI not on PATH; skipped Cursor extension install (Cursor > Shell Command: Install 'cursor' command)")
-fi
-
 # 12. Agent skills. The skills CLI rewrites the local lock in place, so the repo
 # copy is only a fresh-machine baseline, not a mirror: seed it when there's no
 # local lock and never overwrite one. Then let the CLI reconcile what's on disk.
@@ -369,18 +352,7 @@ if command -v opencode >/dev/null 2>&1; then
   opencode plugin @dietrichgebert/ponytail -g >/dev/null 2>&1 \
     || WARNINGS+=("Ponytail: 'opencode plugin @dietrichgebert/ponytail -g' failed")
 fi
-# Cursor hooks run node from a checkout, so keep one at a stable path. The
-# installer merges into ~/.cursor/hooks.json and keeps other tools' hooks.
-PONYTAIL_DIR="$HOME/.local/share/ponytail"
-if [[ -d "$PONYTAIL_DIR/.git" ]]; then
-  git -C "$PONYTAIL_DIR" pull -q --ff-only || WARNINGS+=("Ponytail: couldn't update $PONYTAIL_DIR")
-else
-  mkdir -p "$(dirname "$PONYTAIL_DIR")"
-  git clone -q --depth 1 "https://github.com/$PONYTAIL_REPO.git" "$PONYTAIL_DIR"
-fi
-node "$PONYTAIL_DIR/scripts/cursor-hooks.js" install >/dev/null \
-  && CHANGED+=("installed/updated Ponytail (Claude, Codex, Copilot, OpenCode, Cursor hooks)") \
-  || WARNINGS+=("Ponytail: Cursor hooks install failed; run 'node $PONYTAIL_DIR/scripts/cursor-hooks.js install'")
+CHANGED+=("installed/updated Ponytail (Claude, Codex, Copilot, OpenCode)")
 
 # --- Summary -----------------------------------------------------------------
 echo
