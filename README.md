@@ -14,7 +14,7 @@ This is a personal Mac setup, useful as a reference for anyone maintaining their
 
 - [Installation and setup](#clone-this-repo-and-run-installsh)
 - [macOS settings checklist](macos-checklist.md)
-- [Issue tracker workflow](docs/issue-tracker.md)
+- [Issue tracker workflow](https://github.com/mcwestling/factory/blob/HEAD/docs/issue-tracker.md)
 
 Do the following, in this order:
 
